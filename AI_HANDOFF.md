@@ -174,6 +174,13 @@ Project hanya boleh disebut selesai jika:
 - WebView Main dan Floating memakai data-directory suffix eksplisit `main` dan `floating` serta tetap berada di proses Android yang berbeda. Ini memisahkan cookie, local storage, cache, dan data browsing lokal.
 - Isolasi profil bukan jaminan anti-deteksi website. User-agent tidak dipalsukan dan website tetap dapat melakukan fingerprinting biasa atau melihat karakteristik jaringan.
 
+### Milestone Tahap B — akun lokal dan chat shell
+
+- `LocalAccountStore` kini memakai schema version 3 dengan migrasi eksplisit, hashing PBKDF2-HMAC-SHA256 210.000 iterasi, validasi input, CRUD riwayat pesan, status delivery, dan metadata retry.
+- `DeviceIdentityStore` membuat kunci EC P-256 di Android Keystore dan menyediakan public-key fingerprint serta signature tanpa mengekspor private key.
+- `ChatActivity` kini terhubung dari MainActivity dan menyediakan register/login lokal, fingerprint perangkat, serta penyimpanan/penampilan riwayat lokal.
+- Chat jaringan belum dinyatakan selesai: transport yang ada masih belum terautentikasi/terenkripsi dan belum boleh dipakai untuk pesan privat sampai tahap keamanan berikutnya selesai.
+
 - Mulai dengan audit seluruh project dan laporkan temuan teknis singkat.
 - Setelah itu langsung implementasikan, jangan hanya memberikan saran atau pseudocode.
 - Pertahankan pilihan zero-server pengguna. Jangan mengganti dengan arsitektur server/client atau layanan cloud.

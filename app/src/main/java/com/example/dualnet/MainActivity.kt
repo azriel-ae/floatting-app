@@ -23,6 +23,7 @@ import android.widget.LinearLayout
 import android.widget.Space
 import android.widget.TextView
 import android.widget.Toast
+import com.example.dualnet.chat.ChatActivity
 import com.example.dualnet.floating.FloatingBrowserService
 
 class MainActivity : Activity() {
@@ -136,6 +137,13 @@ class MainActivity : Activity() {
         controls.addView(space(10, horizontal = true))
         controls.addView(actionButton("Floating", raised, accent) { openFloatingBrowser() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         page.addView(controls)
+        page.addView(space(10))
+        page.addView(
+            actionButton("Open Local Chat", raised, accent) {
+                startActivity(Intent(this, ChatActivity::class.java))
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
+        )
         page.addView(space(16))
 
         val browserLabel = TextView(this).apply {
