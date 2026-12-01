@@ -29,6 +29,11 @@ The repository includes a Gradle 8.9 Wrapper (`./gradlew`). Push to `main`, or r
 ## Development status
 The initial build-foundation milestone is complete: the project now has a committed Gradle Wrapper and CI invokes `./gradlew` rather than a machine-global Gradle installation. The application remains a prototype; chat UI integration, authenticated encrypted transport, QR scanning/rendering, retry/reconnect, and physical-device validation are still pending.
 
+## Browser profiles and visual refresh
+The main browser and Floating Browser now use explicit WebView data-directory profiles (`main` and `floating`) in their separate Android processes. Cookies, local storage, cache, and WebView browsing data are therefore not shared between the two profiles. The Floating Browser also has a dark draggable overlay, branded controls, a custom launcher icon, and a branded foreground-service notification.
+
+Profile isolation does not make a website unable to identify a browser. Websites can still use ordinary browser fingerprinting, account state, network characteristics, or device signals. DualNet does not spoof the user agent or promise anti-detection; it only separates the local WebView data and process/network path.
+
 ## Runtime notes
 Wi-Fi Direct discovery may require runtime location permission on Android 10. A permission flow must be added before invoking discovery. The existing MainActivity is still a basic browser prototype; chat UI integration is pending.
 

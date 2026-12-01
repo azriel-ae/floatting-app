@@ -167,6 +167,13 @@ Project hanya boleh disebut selesai jika:
 - GitHub Actions run `46653685380` berhasil melewati setup Android SDK, instalasi paket, dan verifikasi toolchain setelah workflow dipindahkan ke `android-actions/setup-android@v4` dengan instalasi paket eksplisit.
 - Run tersebut menemukan error Kotlin nyata di `DirectSocketTransport.read`: ekspresi `Result` bocor sebagai return type karena penggunaan expression body. Fungsi telah diubah menjadi block body eksplisit dengan `fold`, lalu harus divalidasi ulang melalui Actions.
 
+### Milestone UI dan isolasi browser
+
+- Main Browser kini memakai tema gelap DualNet, status koneksi yang lebih jelas, kontrol URL dan tombol aksi dengan styling konsisten.
+- Floating Browser kini memakai overlay gelap yang dapat digeser, kontrol teks yang jelas, custom launcher icon, dan icon notification sendiri.
+- WebView Main dan Floating memakai data-directory suffix eksplisit `main` dan `floating` serta tetap berada di proses Android yang berbeda. Ini memisahkan cookie, local storage, cache, dan data browsing lokal.
+- Isolasi profil bukan jaminan anti-deteksi website. User-agent tidak dipalsukan dan website tetap dapat melakukan fingerprinting biasa atau melihat karakteristik jaringan.
+
 - Mulai dengan audit seluruh project dan laporkan temuan teknis singkat.
 - Setelah itu langsung implementasikan, jangan hanya memberikan saran atau pseudocode.
 - Pertahankan pilihan zero-server pengguna. Jangan mengganti dengan arsitektur server/client atau layanan cloud.

@@ -1,0 +1,11 @@
+<resources>
+    <color name="dualnet_background">#0B0F14</color>
+    <color name="dualnet_surface">#121922</color>
+    <color name="dualnet_surface_raised">#182331</color>
+    <color name="dualnet_border">#263443</color>
+    <color name="dualnet_text">#F3F7FB</color>
+    <color name="dualnet_text_muted">#91A4B7</color>
+    <color name="dualnet_accent">#5ED0C2</color>
+    <color name="dualnet_accent_dark">#123C3A</color>
+    <color name="dualnet_warning">#F3B95F</color>
+</resources>
