@@ -56,7 +56,7 @@ class MainActivity : Activity() {
     private fun buildUi() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(background)
+            setBackgroundColor(this@MainActivity.background)
             setPadding(dp(18), dp(14), dp(18), dp(10))
         }
 
@@ -67,7 +67,7 @@ class MainActivity : Activity() {
         val brand = TextView(this).apply {
             text = "DUALNET"
             textSize = 22f
-            setTextColor(text)
+            setTextColor(this@MainActivity.text)
             typeface = Typeface.create("sans", Typeface.BOLD)
             letterSpacing = 0.12f
         }
@@ -106,7 +106,7 @@ class MainActivity : Activity() {
         status = TextView(this).apply {
             text = "Waiting for Wi-Fi..."
             textSize = 16f
-            setTextColor(text)
+            setTextColor(this@MainActivity.text)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, dp(8), 0, 0)
         }
@@ -116,8 +116,8 @@ class MainActivity : Activity() {
 
         address = EditText(this).apply {
             hint = "Enter a URL"
-            hintTextColor = muted
-            setTextColor(text)
+            setHintTextColor(muted)
+            setTextColor(this@MainActivity.text)
             textSize = 15f
             setSingleLine(true)
             setPadding(dp(14), 0, dp(14), 0)

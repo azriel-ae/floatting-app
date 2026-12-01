@@ -139,8 +139,8 @@ class FloatingBrowserService : Service() {
         val address = EditText(this).apply {
             setSingleLine(true)
             textSize = 14f
-            setTextColor(text)
-            hintTextColor = muted
+            setTextColor(this@FloatingBrowserService.text)
+            setHintTextColor(muted)
             setText("https://www.google.com")
             hint = "Enter a URL"
             setPadding(dp(12), 0, dp(12), 0)
@@ -161,7 +161,7 @@ class FloatingBrowserService : Service() {
         root.addView(nav)
 
         browser = WebView(this).apply {
-            setBackgroundColor(background)
+            setBackgroundColor(this@FloatingBrowserService.background)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = true
