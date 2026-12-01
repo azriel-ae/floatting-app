@@ -27,7 +27,7 @@ class PairingActivity : Activity() {
         store = LocalAccountStore(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(background)
+            setBackgroundColor(this@PairingActivity.background)
             setPadding(dp(18), dp(16), dp(18), dp(14))
         }
         root.addView(label("PAIR DEVICE", 22f, text, true))
@@ -36,7 +36,7 @@ class PairingActivity : Activity() {
         val payload = EditText(this).apply {
             hint = "Pairing payload"
             setHintTextColor(muted)
-            setTextColor(text)
+            setTextColor(this@PairingActivity.text)
             gravity = android.view.Gravity.TOP
             minLines = 5
             setPadding(dp(14), dp(12), dp(14), dp(12))
