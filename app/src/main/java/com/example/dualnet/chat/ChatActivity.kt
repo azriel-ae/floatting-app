@@ -139,14 +139,14 @@ class ChatActivity : Activity() {
 
     private fun baseRoot() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundColor(background)
+        setBackgroundColor(this@ChatActivity.background)
         setPadding(dp(18), dp(14), dp(18), dp(12))
     }
 
     private fun field(hint: String, password: Boolean = false) = EditText(this).apply {
         this.hint = hint
         setHintTextColor(muted)
-        setTextColor(text)
+        setTextColor(this@ChatActivity.text)
         textSize = 15f
         setSingleLine(true)
         setPadding(dp(14), 0, dp(14), 0)
