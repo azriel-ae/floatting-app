@@ -31,6 +31,10 @@
             android:name=".chat.ChatActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".p2p.PairingActivity"
+            android:exported="false" />
+
         <service
             android:name=".floating.FloatingBrowserService"
             android:exported="false"

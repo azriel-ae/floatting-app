@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.example.dualnet.p2p.PairingActivity
 import java.util.UUID
 
 class ChatActivity : Activity() {
@@ -86,6 +87,10 @@ class ChatActivity : Activity() {
             .getOrDefault("Keystore unavailable on this device")
         identityCard.addView(label(fingerprint, 12f, text, false))
         root.addView(identityCard)
+        root.addView(space(12))
+        val pair = button("Pair a peer manually", raised, accent)
+        pair.setOnClickListener { startActivity(android.content.Intent(this, PairingActivity::class.java)) }
+        root.addView(pair, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
         root.addView(space(12))
 
         val conversation = LinearLayout(this).apply {

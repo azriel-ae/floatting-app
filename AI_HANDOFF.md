@@ -182,6 +182,7 @@ Project hanya boleh disebut selesai jika:
 - Chat jaringan belum dinyatakan selesai: transport yang ada masih belum terautentikasi/terenkripsi dan belum boleh dipakai untuk pesan privat sampai tahap keamanan berikutnya selesai.
 - `DirectSocketTransport` kini memakai bounded newline framing, validasi ukuran sebelum kirim, dan connect timeout. Ini mengurangi risiko input/connection abuse, tetapi tidak menggantikan mutual authentication atau encryption.
 - `PairingInvite` kini mendukung versi 2 yang memuat public key, nonce, fingerprint-based device ID, dan signature proof-of-ownership. Parser memverifikasi signature untuk v2; invite v1 tetap hanya legacy/out-of-band dan tidak boleh menjadi dasar trust otomatis.
+- `LocalAccountStore` kini memiliki tabel `trusted_peers`; `PairingActivity` menyediakan input manual, menampilkan fingerprint, menolak invite legacy, dan menyimpan peer hanya setelah approval pengguna. QR generator/scanner dan authenticated message session masih belum selesai.
 
 - Mulai dengan audit seluruh project dan laporkan temuan teknis singkat.
 - Setelah itu langsung implementasikan, jangan hanya memberikan saran atau pseudocode.

@@ -23,6 +23,14 @@ class LocalAccountStore(context: Context) :
         val retryCount: Int
     )
 
+    data class TrustedPeer(
+        val deviceId: String,
+        val publicKeyBase64: String,
+        val host: String,
+        val port: Int,
+        val approvedAt: Long
+    )
+
     enum class DeliveryState { PENDING, SENT, DELIVERED, READ, FAILED }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -35,6 +43,7 @@ class LocalAccountStore(context: Context) :
             )
         """.trimIndent())
         createMessagesTable(db)
+        createPeersTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -43,6 +52,7 @@ class LocalAccountStore(context: Context) :
             db.execSQL("ALTER TABLE messages ADD COLUMN last_attempt_at INTEGER")
         }
         if (oldVersion < 3) db.execSQL("ALTER TABLE messages ADD COLUMN peer_id TEXT")
+        if (oldVersion < 4) createPeersTable(db)
     }
 
     private fun createMessagesTable(db: SQLiteDatabase) {
@@ -60,6 +70,18 @@ class LocalAccountStore(context: Context) :
             )
         """.trimIndent())
         db.execSQL("CREATE INDEX messages_conversation_idx ON messages(conversation_key, created_at)")
+    }
+
+    private fun createPeersTable(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS trusted_peers (
+                device_id TEXT PRIMARY KEY,
+                public_key TEXT NOT NULL UNIQUE,
+                host TEXT NOT NULL,
+                port INTEGER NOT NULL,
+                approved_at INTEGER NOT NULL
+            )
+        """.trimIndent())
     }
 
     fun createLocalAccount(username: String, password: CharArray): Boolean {
@@ -150,6 +172,30 @@ class LocalAccountStore(context: Context) :
         ) > 0
     }
 
+    fun approvePeer(deviceId: String, publicKeyBase64: String, host: String, port: Int): Boolean {
+        if (deviceId.length !in 3..128 || publicKeyBase64.isBlank() || host.length !in 1..255 || port !in 1..65535) return false
+        val values = ContentValues().apply {
+            put("device_id", deviceId)
+            put("public_key", publicKeyBase64)
+            put("host", host)
+            put("port", port)
+            put("approved_at", System.currentTimeMillis())
+        }
+        return writableDatabase.insertWithOnConflict("trusted_peers", null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L
+    }
+
+    fun trustedPeers(): List<TrustedPeer> {
+        val peers = mutableListOf<TrustedPeer>()
+        readableDatabase.rawQuery(
+            "SELECT device_id, public_key, host, port, approved_at FROM trusted_peers ORDER BY approved_at DESC", null
+        ).use { cursor ->
+            while (cursor.moveToNext()) peers += TrustedPeer(
+                cursor.getString(0), cursor.getString(1), cursor.getString(2), cursor.getInt(3), cursor.getLong(4)
+            )
+        }
+        return peers
+    }
+
     private fun derive(password: CharArray, salt: ByteArray): ByteArray {
         val spec = PBEKeySpec(password, salt, PBKDF2_ITERATIONS, 256)
         return try {
@@ -164,7 +210,7 @@ class LocalAccountStore(context: Context) :
     private fun String.hexToBytes(): ByteArray = chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
     companion object {
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
         private const val SALT_BYTES = 16
         private const val PBKDF2_ITERATIONS = 210_000
         private const val MIN_PASSWORD_LENGTH = 8
