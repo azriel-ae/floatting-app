@@ -180,6 +180,7 @@ Project hanya boleh disebut selesai jika:
 - `DeviceIdentityStore` membuat kunci EC P-256 di Android Keystore dan menyediakan public-key fingerprint serta signature tanpa mengekspor private key.
 - `ChatActivity` kini terhubung dari MainActivity dan menyediakan register/login lokal, fingerprint perangkat, serta penyimpanan/penampilan riwayat lokal.
 - Chat jaringan belum dinyatakan selesai: transport yang ada masih belum terautentikasi/terenkripsi dan belum boleh dipakai untuk pesan privat sampai tahap keamanan berikutnya selesai.
+- `DirectSocketTransport` kini memakai bounded newline framing, validasi ukuran sebelum kirim, dan connect timeout. Ini mengurangi risiko input/connection abuse, tetapi tidak menggantikan mutual authentication atau encryption.
 
 - Mulai dengan audit seluruh project dan laporkan temuan teknis singkat.
 - Setelah itu langsung implementasikan, jangan hanya memberikan saran atau pseudocode.

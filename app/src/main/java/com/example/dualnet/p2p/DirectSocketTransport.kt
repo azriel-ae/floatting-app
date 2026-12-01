@@ -1,11 +1,12 @@
 package com.example.dualnet.p2p
 
 import org.json.JSONObject
-import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.BufferedWriter
-import java.io.InputStreamReader
+import java.io.BufferedInputStream
 import java.io.OutputStreamWriter
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.Executors
@@ -29,10 +30,15 @@ class DirectSocketTransport(private val onMessage: (JSONObject) -> Unit, private
     fun send(address: InetAddress, port: Int, payload: JSONObject) {
         executor.execute {
             try {
-                Socket(address, port).use { s ->
+                Socket().use { s ->
+                    s.connect(InetSocketAddress(address, port), CONNECT_TIMEOUT_MS)
                     s.soTimeout = 12000
                     val w = BufferedWriter(OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8))
-                    w.write(payload.toString()); w.newLine(); w.flush()
+                    val encoded = payload.toString()
+                    if (encoded.length > MAX_FRAME_CHARS) {
+                        throw IllegalArgumentException("Payload terlalu besar")
+                    }
+                    w.write(encoded); w.newLine(); w.flush()
                 }
                 onStatus("Pesan terkirim")
             } catch (e: Exception) { onStatus("Koneksi langsung gagal: ${e.message}") }
@@ -41,13 +47,7 @@ class DirectSocketTransport(private val onMessage: (JSONObject) -> Unit, private
     private fun read(socket: Socket) {
         socket.use { s ->
             s.soTimeout = 30000
-            val line = BufferedReader(
-                InputStreamReader(s.getInputStream(), Charsets.UTF_8)
-            ).readLine() ?: return
-            if (line.length > 65536) {
-                onStatus("Pesan terlalu besar")
-                return
-            }
+            val line = readBoundedFrame(s) ?: return
             runCatching { JSONObject(line) }
                 .fold(
                     onSuccess = { payload -> onMessage(payload) },
@@ -55,5 +55,24 @@ class DirectSocketTransport(private val onMessage: (JSONObject) -> Unit, private
                 )
         }
     }
+
+    private fun readBoundedFrame(socket: Socket): String? {
+        val input = BufferedInputStream(socket.getInputStream())
+        val bytes = ByteArrayOutputStream(MAX_FRAME_BYTES)
+        while (bytes.size() <= MAX_FRAME_BYTES) {
+            val next = input.read()
+            if (next == -1) return if (bytes.size() == 0) null else bytes.toString(Charsets.UTF_8.name())
+            if (next == '\n'.code) return bytes.toString(Charsets.UTF_8.name()).trimEnd('\r')
+            bytes.write(next)
+        }
+        onStatus("Pesan terlalu besar")
+        return null
+    }
     fun close() { running.set(false); runCatching { server?.close() }; server = null; executor.shutdownNow() }
+
+    companion object {
+        private const val MAX_FRAME_CHARS = 65536
+        private const val MAX_FRAME_BYTES = 65536
+        private const val CONNECT_TIMEOUT_MS = 12000
+    }
 }
