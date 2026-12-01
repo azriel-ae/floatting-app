@@ -162,6 +162,11 @@ Project hanya boleh disebut selesai jika:
 - `./gradlew --no-daemon --stacktrace clean assembleDebug` telah dijalankan; wrapper berhasil, tetapi build terhenti sebelum kompilasi karena sandbox ini tidak memiliki Android SDK (`SDK location not found`). Jangan mengklaim APK lokal atau GitHub Actions sukses sebelum ada hasil run yang nyata.
 - Source masih prototype sesuai bagian kondisi source saat ini. Jangan menyatakan chat, keamanan, pairing, reconnect, atau pengujian perangkat fisik telah selesai.
 
+### Perbaikan CI berikutnya
+
+- GitHub Actions run `46653685380` berhasil melewati setup Android SDK, instalasi paket, dan verifikasi toolchain setelah workflow dipindahkan ke `android-actions/setup-android@v4` dengan instalasi paket eksplisit.
+- Run tersebut menemukan error Kotlin nyata di `DirectSocketTransport.read`: ekspresi `Result` bocor sebagai return type karena penggunaan expression body. Fungsi telah diubah menjadi block body eksplisit dengan `fold`, lalu harus divalidasi ulang melalui Actions.
+
 - Mulai dengan audit seluruh project dan laporkan temuan teknis singkat.
 - Setelah itu langsung implementasikan, jangan hanya memberikan saran atau pseudocode.
 - Pertahankan pilihan zero-server pengguna. Jangan mengganti dengan arsitektur server/client atau layanan cloud.

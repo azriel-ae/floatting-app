@@ -38,11 +38,22 @@ class DirectSocketTransport(private val onMessage: (JSONObject) -> Unit, private
             } catch (e: Exception) { onStatus("Koneksi langsung gagal: ${e.message}") }
         }
     }
-    private fun read(socket: Socket) = socket.use { s ->
-        s.soTimeout = 30000
-        val line = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8)).readLine() ?: return
-        if (line.length > 65536) { onStatus("Pesan terlalu besar"); return }
-        runCatching { JSONObject(line) }.onSuccess(onMessage).onFailure { onStatus("Format pesan tidak valid") }
+    private fun read(socket: Socket) {
+        socket.use { s ->
+            s.soTimeout = 30000
+            val line = BufferedReader(
+                InputStreamReader(s.getInputStream(), Charsets.UTF_8)
+            ).readLine() ?: return
+            if (line.length > 65536) {
+                onStatus("Pesan terlalu besar")
+                return
+            }
+            runCatching { JSONObject(line) }
+                .fold(
+                    onSuccess = { payload -> onMessage(payload) },
+                    onFailure = { onStatus("Format pesan tidak valid") }
+                )
+        }
     }
     fun close() { running.set(false); runCatching { server?.close() }; server = null; executor.shutdownNow() }
 }
