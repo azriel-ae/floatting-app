@@ -26,6 +26,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.graphics.Typeface
@@ -40,14 +41,15 @@ class FloatingBrowserService : Service() {
     private lateinit var windowManager: WindowManager
     private var mobileCallback: ConnectivityManager.NetworkCallback? = null
     private var expandedView: LinearLayout? = null
-    private var bubbleView: TextView? = null
+    private var bubbleView: ImageView? = null
     private var browser: WebView? = null
     private var status: TextView? = null
     private var networkBound = false
     private var expandedParams: WindowManager.LayoutParams? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
-    private var hidden = false
     private val channelId = "dualnet_floating"
+    private val bubblePrefs = "dualnet_floating_preferences"
+    private val bubbleOpacityKey = "bubble_opacity"
 
     private val background = Color.rgb(11, 15, 20)
     private val surface = Color.rgb(18, 25, 34)
@@ -76,8 +78,7 @@ class FloatingBrowserService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_SHOW -> showBubble()
-            ACTION_HIDE -> hideOverlay()
+            ACTION_SHOW, ACTION_HIDE -> showBubble()
         }
         return START_STICKY
     }
@@ -133,10 +134,27 @@ class FloatingBrowserService : Service() {
             letterSpacing = 0.08f
         }
         header.addView(title, LinearLayout.LayoutParams(0, dp(38), 1f))
-        header.addView(smallButton("Hide", muted) { hideOverlay() }, LinearLayout.LayoutParams(dp(54), dp(36)))
+        header.addView(smallButton("Hide", muted) { showBubble() }, LinearLayout.LayoutParams(dp(54), dp(36)))
         header.addView(smallButton("Close", muted) { showBubble() }, LinearLayout.LayoutParams(dp(58), dp(36)))
         root.addView(header)
         enableDragging(header, expanded = true)
+
+        val opacityRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(8))
+        }
+        opacityRow.addView(TextView(this).apply {
+            text = "Bubble opacity"
+            textSize = 11f
+            setTextColor(muted)
+        }, LinearLayout.LayoutParams(0, dp(34), 1f))
+        listOf(25, 40, 55, 70, 100).forEach { percent ->
+            opacityRow.addView(actionButton("$percent%", raised, muted) {
+                setBubbleOpacity(percent / 100f)
+            }, LinearLayout.LayoutParams(dp(48), dp(34)).apply { leftMargin = dp(4) })
+        }
+        root.addView(opacityRow)
 
         status = TextView(this).apply {
             text = if (networkBound) "Mobile Data connected" else "Waiting for Mobile Data"
@@ -198,26 +216,25 @@ class FloatingBrowserService : Service() {
     }
 
     private fun showBubble() {
-        if (hidden) return
         removeFromWindow(expandedView)
         val existing = bubbleView
         if (existing != null) {
             if (existing.parent == null) addBubbleToWindow(existing)
             return
         }
-        val bubble = TextView(this).apply {
-            text = "D"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setTextColor(this@FloatingBrowserService.background)
-            typeface = Typeface.DEFAULT_BOLD
-            background = rounded(accent, 100)
-            elevation = dp(4).toFloat()
+        val bubble = ImageView(this).apply {
+            setImageResource(com.example.dualnet.R.drawable.ic_dualnet_foreground)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded(surface, 100, accent)
+            alpha = savedBubbleOpacity()
+            elevation = dp(2).toFloat()
+            contentDescription = "DualNet Floating Browser"
             setOnClickListener { showExpanded() }
         }
         bubbleView = bubble
         bubbleParams = WindowManager.LayoutParams(
-            dp(58), dp(58), overlayType(),
+            dp(46), dp(46), overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -238,15 +255,19 @@ class FloatingBrowserService : Service() {
         }
     }
 
-    private fun hideOverlay() {
-        removeFromWindow(expandedView)
-        removeFromWindow(bubbleView)
-        hidden = true
+    private fun addBubbleToWindow(view: View) {
+        runCatching { windowManager.addView(view, bubbleParams) }
     }
 
-    private fun addBubbleToWindow(view: View) {
-        hidden = false
-        runCatching { windowManager.addView(view, bubbleParams) }
+    private fun savedBubbleOpacity(): Float = getSharedPreferences(bubblePrefs, MODE_PRIVATE)
+        .getFloat(bubbleOpacityKey, 0.55f)
+
+    private fun setBubbleOpacity(value: Float) {
+        val opacity = value.coerceIn(0.25f, 1f)
+        getSharedPreferences(bubblePrefs, MODE_PRIVATE).edit()
+            .putFloat(bubbleOpacityKey, opacity)
+            .apply()
+        bubbleView?.alpha = opacity
     }
 
     private fun removeFromWindow(view: View?) {
