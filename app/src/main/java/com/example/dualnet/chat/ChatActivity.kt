@@ -39,7 +39,13 @@ class ChatActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = LocalAccountStore(this)
-        showAuth()
+        val savedUser = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).getString(SESSION_USER, null)
+        if (savedUser != null && savedUser == store.localUsername()) {
+            loggedInUser = savedUser
+            showChat()
+        } else {
+            showAuth()
+        }
     }
 
     private fun showAuth() {
@@ -65,6 +71,9 @@ class ChatActivity : Activity() {
             secret.fill('\u0000')
             if (ok) {
                 loggedInUser = name
+                getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit()
+                    .putString(SESSION_USER, name)
+                    .apply()
                 showChat()
             } else {
                 Toast.makeText(this, if (hasAccount) "Login failed" else "Use 3–24 letters/numbers/_ and an 8+ character password", Toast.LENGTH_LONG).show()
@@ -81,6 +90,9 @@ class ChatActivity : Activity() {
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         header.addView(label("CHAT", 22f, text, true), LinearLayout.LayoutParams(0, dp(42), 1f))
         header.addView(label(loggedInUser.orEmpty(), 12f, accent, true))
+        val logout = button("Log out", raised, muted)
+        logout.setOnClickListener { logout() }
+        header.addView(logout, LinearLayout.LayoutParams(dp(82), dp(38)).apply { leftMargin = dp(8) })
         root.addView(header)
         root.addView(label("Local history is ready. Pair a peer before sending private messages over the network.", 13f, muted, false))
         root.addView(space(12))
@@ -287,5 +299,17 @@ class ChatActivity : Activity() {
         super.onDestroy()
     }
 
-    companion object { private const val LOCAL_CONVERSATION = "local-not-paired" }
+    private fun logout() {
+        peerManager?.stop()
+        peerManager = null
+        getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit().clear().apply()
+        loggedInUser = null
+        showAuth()
+    }
+
+    companion object {
+        private const val LOCAL_CONVERSATION = "local-not-paired"
+        private const val SESSION_PREFS = "dualnet_chat_session"
+        private const val SESSION_USER = "username"
+    }
 }
