@@ -46,16 +46,20 @@ jobs:
           ./gradlew --version
           sdkmanager --list_installed
 
-      - name: Build debug APK
-        run: ./gradlew --no-daemon --stacktrace clean assembleDebug
+      - name: Build debug and release APKs
+        run: ./gradlew --no-daemon --stacktrace clean assembleDebug assembleRelease
 
-      - name: Verify APK exists
-        run: test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify APKs exist
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
 
-      - name: Upload debug APK
+      - name: Upload debug and release APKs
         uses: actions/upload-artifact@v4
         with:
-          name: DualNet-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: DualNet-apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 14
