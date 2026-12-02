@@ -1,6 +1,9 @@
 package com.example.dualnet.chat
 
 import android.app.Activity
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -20,6 +23,10 @@ class ChatActivity : Activity() {
     private lateinit var store: LocalAccountStore
     private lateinit var root: LinearLayout
     private var loggedInUser: String? = null
+    private var peerManager: LocalPeerManager? = null
+    private var discoveryStatus: TextView? = null
+    private var peerList: LinearLayout? = null
+    private val discoveredPeers = linkedMapOf<String, LocalPeerManager.DiscoveredPeer>()
     private val background = Color.rgb(11, 15, 20)
     private val surface = Color.rgb(18, 25, 34)
     private val raised = Color.rgb(24, 35, 49)
@@ -27,6 +34,7 @@ class ChatActivity : Activity() {
     private val text = Color.rgb(243, 247, 251)
     private val muted = Color.rgb(145, 164, 183)
     private val accent = Color.rgb(94, 208, 194)
+    private val permissionRequestCode = 410
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,6 +85,18 @@ class ChatActivity : Activity() {
         root.addView(label("Local history is ready. Pair a peer before sending private messages over the network.", 13f, muted, false))
         root.addView(space(12))
 
+        val discoveryHeader = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        discoveryHeader.addView(label("NEARBY ON WI-FI", 11f, muted, true), LinearLayout.LayoutParams(0, dp(36), 1f))
+        val refresh = button("Refresh", raised, accent)
+        refresh.setOnClickListener { startLocalDiscovery() }
+        discoveryHeader.addView(refresh, LinearLayout.LayoutParams(dp(92), dp(38)))
+        root.addView(discoveryHeader)
+        discoveryStatus = label("Preparing local discovery…", 13f, muted, false)
+        root.addView(discoveryStatus)
+        peerList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(peerList)
+        root.addView(space(10))
+
         val identityCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(surface, 16, border)
@@ -89,7 +109,7 @@ class ChatActivity : Activity() {
         root.addView(identityCard)
         root.addView(space(12))
         val pair = button("Pair a peer manually", raised, accent)
-        pair.setOnClickListener { startActivity(android.content.Intent(this, PairingActivity::class.java)) }
+        pair.setOnClickListener { startActivity(Intent(this, PairingActivity::class.java)) }
         root.addView(pair, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
         root.addView(space(12))
 
@@ -104,7 +124,7 @@ class ChatActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(space(10))
         val composer = field("Write a local message")
-        val send = button("Save message", accent, background)
+        val send = button("Save locally", accent, background)
         send.setOnClickListener {
             val body = composer.text.toString().trim()
             if (body.isEmpty()) return@setOnClickListener
@@ -118,6 +138,78 @@ class ChatActivity : Activity() {
         root.addView(send, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
         setContentView(root)
         renderMessages(conversation)
+        startLocalDiscovery()
+    }
+
+    private fun startLocalDiscovery() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            discoveryStatus?.text = "Allow nearby Wi-Fi access to find devices on this network"
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), permissionRequestCode)
+            return
+        }
+        peerManager?.stop()
+        discoveredPeers.clear()
+        renderPeers()
+        discoveryStatus?.text = "Searching this Wi-Fi network…"
+        peerManager = LocalPeerManager(this, loggedInUser ?: "User", object : LocalPeerManager.Listener {
+            override fun onPeerFound(peer: LocalPeerManager.DiscoveredPeer) {
+                runOnUiThread {
+                    discoveredPeers[peer.serviceName] = peer
+                    discoveryStatus?.text = "${discoveredPeers.size} device(s) found; approval is still required"
+                    renderPeers()
+                }
+            }
+
+            override fun onPeerLost(serviceName: String) {
+                runOnUiThread {
+                    discoveredPeers.remove(serviceName)
+                    renderPeers()
+                    if (discoveredPeers.isEmpty()) discoveryStatus?.text = "Searching this Wi-Fi network…"
+                }
+            }
+
+            override fun onMessage(fromUsername: String, text: String) = Unit
+
+            override fun onStatus(message: String) {
+                runOnUiThread {
+                    if (!message.contains("secure session", ignoreCase = true)) discoveryStatus?.text = message
+                }
+            }
+        })
+        peerManager?.start()
+    }
+
+    private fun renderPeers() {
+        val container = peerList ?: return
+        container.removeAllViews()
+        if (discoveredPeers.isEmpty()) {
+            container.addView(label("No nearby DualNet device yet", 13f, muted, false))
+            return
+        }
+        discoveredPeers.values.forEach { peer ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(surface, 12, border)
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+            }
+            row.addView(label(peer.peerName, 15f, text, true))
+            row.addView(label("${peer.host.hostAddress}:${peer.port}  •  discovered", 12f, muted, false))
+            row.addView(label("New peers require fingerprint approval before private chat", 12f, accent, false))
+            container.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            })
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == permissionRequestCode && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            startLocalDiscovery()
+        } else if (requestCode == permissionRequestCode) {
+            discoveryStatus?.text = "Nearby Wi-Fi permission was not granted"
+        }
     }
 
     private fun renderMessages(container: LinearLayout) {
@@ -188,6 +280,12 @@ class ChatActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    override fun onDestroy() {
+        peerManager?.stop()
+        peerManager = null
+        super.onDestroy()
+    }
 
     companion object { private const val LOCAL_CONVERSATION = "local-not-paired" }
 }

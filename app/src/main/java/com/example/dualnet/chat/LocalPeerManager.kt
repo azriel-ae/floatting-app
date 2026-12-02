@@ -15,6 +15,7 @@ import java.net.Socket
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.UUID
 
 /**
  * Prototype LAN peer discovery and direct TCP messaging.
@@ -30,8 +31,15 @@ class LocalPeerManager(
     private val username: String,
     private val listener: Listener
 ) {
+    data class DiscoveredPeer(
+        val serviceName: String,
+        val peerName: String,
+        val host: InetAddress,
+        val port: Int
+    )
+
     interface Listener {
-        fun onPeerFound(peerName: String, host: InetAddress, port: Int)
+        fun onPeerFound(peer: DiscoveredPeer)
         fun onPeerLost(serviceName: String)
         fun onMessage(fromUsername: String, text: String)
         fun onStatus(message: String)
@@ -48,6 +56,7 @@ class LocalPeerManager(
     private var multicastLock: WifiManager.MulticastLock? = null
     private var registrationListener: NsdManager.RegistrationListener? = null
     private var discoveryListener: NsdManager.DiscoveryListener? = null
+    private val localServiceName = "DualNet-${safeName(username)}-${UUID.randomUUID().toString().take(8)}"
 
     private val serviceType = "_dualnetchat._tcp."
 
@@ -94,7 +103,7 @@ class LocalPeerManager(
 
     private fun registerService(port: Int) {
         val info = NsdServiceInfo().apply {
-            serviceName = "DualNet-${safeName(username)}-${android.os.Build.MODEL.take(12)}"
+            serviceName = localServiceName
             serviceType = this@LocalPeerManager.serviceType
             setPort(port)
         }
@@ -121,7 +130,7 @@ class LocalPeerManager(
             }
             override fun onServiceFound(service: NsdServiceInfo) {
                 if (!service.serviceType.contains("_dualnetchat")) return
-                if (service.serviceName.startsWith("DualNet-${safeName(username)}-")) return
+                if (service.serviceName == localServiceName) return
                 @Suppress("DEPRECATION")
                 nsd.resolveService(service, object : NsdManager.ResolveListener {
                     override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
@@ -135,7 +144,7 @@ class LocalPeerManager(
                             val peerName = info.serviceName
                                 .removePrefix("DualNet-")
                                 .substringBeforeLast("-")
-                            listener.onPeerFound(peerName, host, port)
+                            listener.onPeerFound(DiscoveredPeer(info.serviceName, peerName, host, port))
                         }
                     }
                 })
@@ -170,6 +179,11 @@ class LocalPeerManager(
     private fun readIncoming(socket: Socket) {
         socket.use { s ->
             s.soTimeout = 30_000
+            // Discovery may expose an endpoint, but private messages require the
+            // authenticated session protocol and must not fall back to plain TCP.
+            notifyStatus("Peer terdeteksi; secure session belum aktif")
+            return
+            /*
             val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
             val line = reader.readLine() ?: return
             val json = JSONObject(line)
@@ -179,34 +193,12 @@ class LocalPeerManager(
                     json.optString("text", "")
                 )
             }
+            */
         }
     }
 
     fun sendMessage(host: InetAddress, port: Int, text: String) {
-        if (!running.get()) {
-            notifyStatus("Local chat belum aktif")
-            return
-        }
-        executor.execute {
-            try {
-                Socket(host, port).use { socket ->
-                    socket.soTimeout = 10_000
-                    val writer = BufferedWriter(
-                        OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8)
-                    )
-                    val payload = JSONObject()
-                        .put("type", "message")
-                        .put("from", username)
-                        .put("text", text)
-                        .toString()
-                    writer.write(payload)
-                    writer.newLine()
-                    writer.flush()
-                }
-            } catch (e: Exception) {
-                notifyStatus("Pesan belum terkirim: ${e.message}")
-            }
-        }
+        notifyStatus("Secure session belum aktif; pesan belum dikirim")
     }
 
     fun stop() {
