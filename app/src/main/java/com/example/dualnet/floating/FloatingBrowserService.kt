@@ -3,6 +3,7 @@ package com.example.dualnet.floating
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -27,16 +28,25 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.graphics.Typeface
 
 class FloatingBrowserService : Service() {
+    companion object {
+        const val ACTION_SHOW = "com.example.dualnet.floating.SHOW"
+        const val ACTION_HIDE = "com.example.dualnet.floating.HIDE"
+    }
+
     private lateinit var cm: ConnectivityManager
     private lateinit var windowManager: WindowManager
     private var mobileCallback: ConnectivityManager.NetworkCallback? = null
-    private var floatingView: LinearLayout? = null
+    private var expandedView: LinearLayout? = null
+    private var bubbleView: TextView? = null
     private var browser: WebView? = null
     private var status: TextView? = null
     private var networkBound = false
-    private var windowParams: WindowManager.LayoutParams? = null
+    private var expandedParams: WindowManager.LayoutParams? = null
+    private var bubbleParams: WindowManager.LayoutParams? = null
+    private var hidden = false
     private val channelId = "dualnet_floating"
 
     private val background = Color.rgb(11, 15, 20)
@@ -50,7 +60,6 @@ class FloatingBrowserService : Service() {
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            // Separate Chromium storage profile from the main-process WebView.
             WebView.setDataDirectorySuffix("floating")
         }
         cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -61,7 +70,16 @@ class FloatingBrowserService : Service() {
             stopSelf()
             return
         }
+        createFloatingBrowser()
         requestCellularNetwork()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_SHOW -> showBubble()
+            ACTION_HIDE -> hideOverlay()
+        }
+        return START_STICKY
     }
 
     private fun requestCellularNetwork() {
@@ -72,39 +90,31 @@ class FloatingBrowserService : Service() {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 networkBound = cm.bindProcessToNetwork(network)
-                if (networkBound) {
-                    runOnUiThreadCompat {
-                        status?.text = "Mobile Data connected"
-                        if (floatingView == null) createFloatingBrowser()
-                    }
-                } else {
-                    runOnUiThreadCompat { status?.text = "Could not bind Mobile Data" }
+                runOnUiThreadCompat {
+                    status?.text = if (networkBound) "Mobile Data connected" else "Could not bind Mobile Data"
                 }
             }
 
             override fun onLost(network: Network) {
-                cm.bindProcessToNetwork(null)
+                if (networkBound) cm.bindProcessToNetwork(null)
                 networkBound = false
                 runOnUiThreadCompat { status?.text = "Mobile Data disconnected" }
             }
 
             override fun onUnavailable() {
-                runOnUiThreadCompat {
-                    status?.text = "Mobile Data is not available"
-                    if (floatingView == null) createFloatingBrowser()
-                }
+                runOnUiThreadCompat { status?.text = "Mobile Data is not available" }
             }
         }
         mobileCallback = callback
         try {
             cm.requestNetwork(request, callback, 20_000)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             status?.text = "Network request failed"
         }
     }
 
     private fun createFloatingBrowser() {
-        if (floatingView != null) return
+        if (expandedView != null || bubbleView != null) return
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -119,14 +129,14 @@ class FloatingBrowserService : Service() {
             text = "DUALNET  /  FLOATING"
             textSize = 12f
             setTextColor(accent)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.08f
         }
         header.addView(title, LinearLayout.LayoutParams(0, dp(38), 1f))
-        header.addView(smallButton("Hide", muted) { hideWindow() }, LinearLayout.LayoutParams(dp(54), dp(36)))
-        header.addView(smallButton("Close", muted) { stopSelf() }, LinearLayout.LayoutParams(dp(58), dp(36)))
+        header.addView(smallButton("Hide", muted) { hideOverlay() }, LinearLayout.LayoutParams(dp(54), dp(36)))
+        header.addView(smallButton("Close", muted) { showBubble() }, LinearLayout.LayoutParams(dp(58), dp(36)))
         root.addView(header)
-        enableDragging(header)
+        enableDragging(header, expanded = true)
 
         status = TextView(this).apply {
             text = if (networkBound) "Mobile Data connected" else "Waiting for Mobile Data"
@@ -154,9 +164,9 @@ class FloatingBrowserService : Service() {
             setPadding(0, dp(8), 0, dp(8))
         }
         nav.addView(actionButton("Open", accent, background) { loadUrl(address.text.toString()) }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        nav.addView(spacer(6, true))
+        nav.addView(spacer(6), LinearLayout.LayoutParams(dp(6), 1))
         nav.addView(actionButton("Back", raised, text) { if (browser?.canGoBack() == true) browser?.goBack() }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        nav.addView(spacer(6, true))
+        nav.addView(spacer(6), LinearLayout.LayoutParams(dp(6), 1))
         nav.addView(actionButton("Reload", raised, text) { browser?.reload() }, LinearLayout.LayoutParams(0, dp(42), 1f))
         root.addView(nav)
 
@@ -166,17 +176,15 @@ class FloatingBrowserService : Service() {
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = true
             settings.cacheMode = WebSettings.LOAD_DEFAULT
-            // Do not spoof the user agent. A website may still fingerprint a browser;
-            // this profile separation only prevents shared cookies/storage/cache.
             webViewClient = WebViewClient()
             webChromeClient = WebChromeClient()
             loadUrl("https://www.google.com")
         }
         root.addView(browser, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        windowParams = WindowManager.LayoutParams(
+        expandedParams = WindowManager.LayoutParams(
             dp(360), dp(560),
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -185,35 +193,95 @@ class FloatingBrowserService : Service() {
             y = dp(80)
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
-        floatingView = root
-        try {
-            windowManager.addView(root, windowParams)
-        } catch (e: Exception) {
-            floatingView = null
-            windowParams = null
-            stopSelf()
+        expandedView = root
+        showBubble()
+    }
+
+    private fun showBubble() {
+        if (hidden) return
+        removeFromWindow(expandedView)
+        val existing = bubbleView
+        if (existing != null) {
+            if (existing.parent == null) addBubbleToWindow(existing)
+            return
+        }
+        val bubble = TextView(this).apply {
+            text = "D"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(background)
+            typeface = Typeface.DEFAULT_BOLD
+            background = rounded(accent, 100)
+            elevation = dp(4).toFloat()
+            setOnClickListener { showExpanded() }
+        }
+        bubbleView = bubble
+        bubbleParams = WindowManager.LayoutParams(
+            dp(58), dp(58), overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(18)
+            y = dp(96)
+        }
+        enableDragging(bubble, expanded = false)
+        addBubbleToWindow(bubble)
+    }
+
+    private fun showExpanded() {
+        removeFromWindow(bubbleView)
+        expandedView?.let { view ->
+            if (view.parent == null) {
+                runCatching { windowManager.addView(view, expandedParams) }
+            }
         }
     }
 
-    private fun enableDragging(handle: View) {
+    private fun hideOverlay() {
+        removeFromWindow(expandedView)
+        removeFromWindow(bubbleView)
+        hidden = true
+    }
+
+    private fun addBubbleToWindow(view: View) {
+        hidden = false
+        runCatching { windowManager.addView(view, bubbleParams) }
+    }
+
+    private fun removeFromWindow(view: View?) {
+        view?.let { if (it.parent != null) runCatching { windowManager.removeView(it) } }
+    }
+
+    private fun enableDragging(handle: View, expanded: Boolean) {
         var downX = 0f
         var downY = 0f
         var startX = 0
         var startY = 0
+        var moved = false
         handle.setOnTouchListener { _, event ->
-            val params = windowParams ?: return@setOnTouchListener false
+            val params = if (expanded) expandedParams else bubbleParams
+            if (params == null) return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX
                     downY = event.rawY
                     startX = params.x
                     startY = params.y
+                    moved = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = startX + (event.rawX - downX).toInt()
-                    params.y = startY + (event.rawY - downY).toInt()
-                    runCatching { windowManager.updateViewLayout(floatingView, params) }
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    moved = moved || dx * dx + dy * dy > dp(8) * dp(8)
+                    params.x = startX + dx.toInt()
+                    params.y = startY + dy.toInt()
+                    runCatching { windowManager.updateViewLayout(if (expanded) expandedView else bubbleView, params) }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!expanded && !moved) showExpanded()
                     true
                 }
                 else -> true
@@ -226,20 +294,12 @@ class FloatingBrowserService : Service() {
         if (raw.isNotEmpty()) browser?.loadUrl(if (raw.contains("://")) raw else "https://$raw")
     }
 
-    private fun hideWindow() {
-        floatingView?.let { runCatching { windowManager.removeView(it) } }
-        floatingView = null
-        browser?.let { runCatching { it.destroy() } }
-        browser = null
-        stopSelf()
-    }
-
     private fun actionButton(label: String, fill: Int, foreground: Int, click: () -> Unit) = Button(this).apply {
         text = label
         textSize = 12f
         isAllCaps = false
         setTextColor(foreground)
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        typeface = Typeface.DEFAULT_BOLD
         background = rounded(fill, 12)
         setPadding(dp(3), 0, dp(3), 0)
         setOnClickListener { click() }
@@ -253,8 +313,13 @@ class FloatingBrowserService : Service() {
         stroke?.let { setStroke(dp(1), it) }
     }
 
-    private fun spacer(size: Int, horizontal: Boolean) = View(this).apply {
-        layoutParams = if (horizontal) LinearLayout.LayoutParams(dp(size), 1) else LinearLayout.LayoutParams(1, dp(size))
+    private fun spacer(size: Int) = View(this).apply { minimumWidth = dp(size) }
+
+    private fun overlayType(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+    } else {
+        @Suppress("DEPRECATION")
+        WindowManager.LayoutParams.TYPE_PHONE
     }
 
     private fun createNotificationChannel() {
@@ -265,32 +330,37 @@ class FloatingBrowserService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val showIntent = Intent(this, FloatingBrowserService::class.java).setAction(ACTION_SHOW)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        val showPendingIntent = PendingIntent.getService(this, 1002, showIntent, flags)
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, channelId) else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
         return builder
             .setContentTitle("DualNet Floating Browser")
-            .setContentText("Mobile Data profile is isolated from Main Browser")
+            .setContentText("Tap Show to restore the floating bubble")
             .setSmallIcon(com.example.dualnet.R.drawable.ic_dualnet_notification)
             .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, "Show", showPendingIntent).build())
             .build()
     }
 
     private fun runOnUiThreadCompat(block: () -> Unit) = android.os.Handler(mainLooper).post(block)
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
-
     override fun onDestroy() {
-        floatingView?.let { runCatching { windowManager.removeView(it) } }
-        floatingView = null
+        removeFromWindow(expandedView)
+        removeFromWindow(bubbleView)
+        expandedView = null
+        bubbleView = null
         browser?.let { runCatching { it.destroy() } }
         browser = null
-        windowParams = null
+        expandedParams = null
+        bubbleParams = null
         mobileCallback?.let { runCatching { cm.unregisterNetworkCallback(it) } }
         mobileCallback = null
-        if (::cm.isInitialized) cm.bindProcessToNetwork(null)
+        if (::cm.isInitialized && networkBound) cm.bindProcessToNetwork(null)
         stopForeground(true)
         super.onDestroy()
     }
