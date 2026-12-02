@@ -1,7 +1,9 @@
 package com.example.dualnet
 
 import android.app.Activity
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -32,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var address: EditText
     private var wifiReady = false
+    private val notificationPermissionRequestCode = 420
 
     private val background = Color.rgb(11, 15, 20)
     private val surface = Color.rgb(18, 25, 34)
@@ -204,7 +207,20 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Allow display over other apps, then tap Floating again.", Toast.LENGTH_LONG).show()
             return
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), notificationPermissionRequestCode)
+            return
+        }
         startForegroundService(Intent(this, FloatingBrowserService::class.java))
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == notificationPermissionRequestCode && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            openFloatingBrowser()
+        }
     }
 
     private fun actionButton(label: String, fill: Int, foreground: Int, click: () -> Unit) = Button(this).apply {
