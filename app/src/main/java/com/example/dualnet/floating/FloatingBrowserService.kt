@@ -209,7 +209,7 @@ class FloatingBrowserService : Service() {
             text = "D"
             textSize = 20f
             gravity = Gravity.CENTER
-            setTextColor(background)
+            setTextColor(this@FloatingBrowserService.background)
             typeface = Typeface.DEFAULT_BOLD
             background = rounded(accent, 100)
             elevation = dp(4).toFloat()
