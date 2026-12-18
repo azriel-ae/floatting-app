@@ -34,12 +34,3 @@ The main browser and Floating Browser now use explicit WebView data-directory pr
 
 Profile isolation does not make a website unable to identify a browser. Websites can still use ordinary browser fingerprinting, account state, network characteristics, or device signals. DualNet does not spoof the user agent or promise anti-detection; it only separates the local WebView data and process/network path.
 
-## Runtime notes
-Wi-Fi Direct discovery may require runtime location permission on Android 10. A permission flow must be added before invoking discovery. The existing MainActivity is still a basic browser prototype; chat UI integration is pending.
-
-The main process requests Wi-Fi while `FloatingBrowserService` runs in `:floating` and requests cellular. Actual cellular availability while Wi-Fi is connected and WebView renderer routing depend on Android/OEM/carrier behavior and require testing on the target OPPO Android 10 device.
-
-
-## Instruksi untuk AI/coding assistant berikutnya
-
-Baca file [`AI_HANDOFF.md`](AI_HANDOFF.md) sebelum melanjutkan pengembangan. File tersebut berisi keputusan arsitektur pengguna, status source saat ini, daftar pekerjaan wajib, batasan zero-server, keamanan, pengujian, dan definisi selesai. Jangan menganggap prototype saat ini sebagai aplikasi final.
