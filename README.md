@@ -23,9 +23,4 @@ This is a development prototype, not a finished messenger. The new P2P classes a
 ## Security warning
 `DirectSocketTransport` currently uses plain TCP and JSON framing. It is not encrypted or authenticated. Do not use it for private or sensitive messages. Before production use, implement mutual device identity verification, authenticated key exchange, end-to-end authenticated encryption, replay protection, robust framing, rate limits and encrypted local storage backed by Android Keystore. The local account verifier uses salted PBKDF2-HMAC-SHA256; it does not create a globally searchable account.
 
-## Build with GitHub Actions from VS Code
-The repository includes a Gradle 8.9 Wrapper (`./gradlew`). Push to `main`, or run the workflow manually, and download `DualNet-debug-apk` from a successful Actions run. The workflow compiles/packages a debug APK only; it does not test Wi-Fi Direct, cellular binding or internet reachability. Test on at least two real Android phones.
-
-## Development status
-The initial build-foundation milestone is complete: the project now has a committed Gradle Wrapper and CI invokes `./gradlew` rather than a machine-global Gradle installation. The application remains a prototype; chat UI integration, authenticated encrypted transport, QR scanning/rendering, retry/reconnect, and physical-device validation are still pending.
 
